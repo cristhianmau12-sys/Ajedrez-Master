@@ -1,4 +1,5 @@
 import { LESSONS_1_3 } from "./levels-1-3";
+import { LESSONS_4_7 } from "./levels-4-7";
 import type { Lesson, Level } from "./types";
 
 export * from "./types";
@@ -13,7 +14,7 @@ export const LEVELS: Level[] = [
   { level: 7, title: "Alto rendimiento", description: "Cálculo, evaluación, profilaxis, tiempo, psicología y preparación." },
 ];
 
-export const LESSONS: Lesson[] = [...LESSONS_1_3];
+export const LESSONS: Lesson[] = [...LESSONS_1_3, ...LESSONS_4_7];
 
 export function lessonById(id: string): Lesson | undefined {
   return LESSONS.find((l) => l.id === id);
