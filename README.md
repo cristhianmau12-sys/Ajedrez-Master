@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Chess Master AI — tu entrenador personal de ajedrez
 
-## Getting Started
+Aplicación privada, de un solo usuario y en español para aprender ajedrez de forma progresiva:
+juegas contra Stockfish, cada partida se analiza y se convierte en una clase, tus errores se
+convierten en ejercicios con repetición espaciada y una academia de 7 niveles exige dominar cada
+nivel antes de pasar al siguiente.
 
-First, run the development server:
+## Requisitos
+- **Node.js 22.13 o superior** (recomendado 24 LTS; usa la base de datos SQLite integrada `node:sqlite`).
+- Windows, macOS o Linux. No hace falta instalar nada más: Stockfish va incluido (WASM).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Instalación (Windows, PowerShell)
+```powershell
+git clone https://github.com/cristhianmau12-sys/Ajedrez-Master.git
+cd Ajedrez-Master
+npm install
+npm run build
+npm start
 ```
+Abre http://localhost:3000. La primera vez te pedirá crear tu contraseña (mínimo 10 caracteres).
+Para desarrollo usa `npm run dev`. Para las pruebas, `npm test`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+> Si la abres solo en tu PC por `http://localhost`, funciona tal cual. Si la sirves por HTTP en otra
+> máquina de tu red (sin HTTPS), define `CHESS_INSECURE_COOKIE=1` para que la sesión funcione.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Variables de entorno (archivo `.env.local`, opcional)
+| Variable | Para qué |
+|---|---|
+| `ANTHROPIC_API_KEY` | Activa las explicaciones redactadas por IA (Claude). Sin ella, el entrenador explica igualmente a partir del motor. |
+| `CHESS_AI_MODEL` | Modelo de IA (por defecto `claude-opus-5-5`). |
+| `CHESS_DATA_DIR` | Carpeta de datos (por defecto `./data`). Ahí están la base de datos y las copias diarias. |
+| `CHESS_INSECURE_COOKIE` | `1` para permitir la sesión sin HTTPS fuera de localhost. |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Qué incluye
+- **Jugar**: contra Stockfish por Elo (1400–2700, escala del motor) o niveles iniciales, con reloj opcional.
+  *Modo aprendizaje* (evaluación en vivo, pistas por niveles, preguntas, pausa tras un error con opción de deshacer)
+  y *modo competitivo* (sin ayudas; análisis al terminar).
+- **Informe de partida**: precisión (método público de Lichess), errores, errores graves, oportunidades perdidas,
+  momentos decisivos, evaluación por fases, alternativa mejor con línea verificada, y un ejercicio por cada error.
+- **Entrenar**: sesiones adaptativas según tus debilidades, repetición espaciada (SM-2), profundidad de cálculo
+  que sube con tu acierto, importación de puzzles reales de Lichess (CC0).
+- **Academia**: 7 niveles y lecciones con pruebas; las jugadas de las pruebas están verificadas con Stockfish en `tests/curriculum.test.ts`.
+- **Inicio y Progreso**: nivel, rendimiento estimado (solo con 5+ partidas válidas y marcado como estimación),
+  victorias/tablas/derrotas, evolución de precisión, debilidades y fortalezas con su evidencia, aperturas, objetivos semanales.
+- **Privacidad**: contraseña única (scrypt), sesiones con cookie httpOnly, todo en tu equipo, copia de seguridad diaria,
+  exportación PGN/JSON y restauración.
 
-## Learn More
+## Reglas de diseño
+- Stockfish hace el análisis; la IA solo lo explica. Cualquier jugada o evaluación de la IA que no esté en los datos del motor
+  se rechaza y se usa la explicación determinista.
+- No hay datos ficticios: si no hay datos suficientes, la app lo dice.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Estado detallado y siguientes pasos: [ROADMAP.md](ROADMAP.md).

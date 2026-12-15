@@ -24,8 +24,8 @@ export default function GamesPage() {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api<{ imported: number; errors: string[] }>("/api/games/import", { method: "POST", json: { pgn, playerName: name || undefined } });
-      setMsg(`Importadas ${r.imported} partida(s).${r.errors.length ? ` Errores: ${r.errors.join("; ")}` : ""}`);
+      const r = await api<{ imported: number; duplicates: number; errors: string[] }>("/api/games/import", { method: "POST", json: { pgn, playerName: name || undefined } });
+      setMsg(`Importadas ${r.imported} partida(s).${r.duplicates ? ` ${r.duplicates} ya estaban importadas.` : ""}${r.errors.length ? ` Errores: ${r.errors.join("; ")}` : ""}`);
       setPgn("");
       reload();
     } catch (e) {

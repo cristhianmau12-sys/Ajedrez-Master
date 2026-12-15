@@ -24,6 +24,8 @@ export default function LessonPage() {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [result, setResult] = useState<{ passed: boolean; unlockedLevel?: number | null } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Se fija al empezar la prueba: tras guardar, el estado pasa a "dominada" y no debe cambiar el mensaje.
+  const [reviewAttempt, setReviewAttempt] = useState(false);
 
   if (!lesson) return <Empty title="Lección no encontrada"><LinkButton href="/academy">Volver a la Academia</LinkButton></Empty>;
   if (!states.data) return <Spinner />;
@@ -36,7 +38,8 @@ export default function LessonPage() {
     );
 
   const level = LEVELS.find((l) => l.level === lesson.level)!;
-  const isReview = state?.status === "mastered";
+  const isMastered = state?.status === "mastered";
+  const isReview = phase === "read" ? isMastered : reviewAttempt;
   const score = answers.length ? answers.filter((a) => a.correct).length / lesson.checks.length : 0;
 
   const answer = async (a: Answer) => {
@@ -65,6 +68,7 @@ export default function LessonPage() {
     setQi(0);
     setResult(null);
     setSaveError(null);
+    setReviewAttempt(isMastered);
     setPhase("quiz");
   };
 

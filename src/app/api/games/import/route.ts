@@ -1,5 +1,5 @@
 import { authed, body, json } from "@/lib/server/http";
-import { createGame } from "@/lib/server/repo";
+import { createGame, findImportedDuplicate } from "@/lib/server/repo";
 import { splitPgn, parsePgnGame } from "@/lib/chess/pgn";
 
 /** Importa una o varias partidas PGN (p. ej. exportadas de Lichess o Chess.com). */
@@ -8,6 +8,7 @@ export const POST = authed(async (req: Request) => {
   if (typeof pgn !== "string" || pgn.length > 5_000_000) throw new Error("PGN no válido");
   const ids: number[] = [];
   const errors: string[] = [];
+  let duplicates = 0;
   for (const [i, chunk] of splitPgn(pgn).slice(0, 500).entries()) {
     try {
       const g = parsePgnGame(chunk);
@@ -20,6 +21,11 @@ export const POST = authed(async (req: Request) => {
       const opp = color === "w" ? g.headers.Black : g.headers.White;
       const date = g.headers.UTCDate || g.headers.Date;
       const parsed = date && /^\d{4}\.\d{2}\.\d{2}$/.test(date) ? Date.parse(date.replace(/\./g, "-")) : NaN;
+      const createdAt = Number.isNaN(parsed) ? undefined : parsed;
+      if (findImportedDuplicate(g.moves, opp || "Desconocido", createdAt) !== null) {
+        duplicates++;
+        continue;
+      }
       ids.push(
         createGame({
           mode: "imported",
@@ -32,12 +38,12 @@ export const POST = authed(async (req: Request) => {
           moves: g.moves,
           pgn: chunk.trim(),
           durationSec: 0,
-          createdAt: Number.isNaN(parsed) ? undefined : parsed,
+          createdAt,
         }),
       );
     } catch (e) {
       errors.push(`Partida ${i + 1}: ${e instanceof Error ? e.message : "no válida"}`);
     }
   }
-  return json({ imported: ids.length, ids, errors: errors.slice(0, 20) });
+  return json({ imported: ids.length, ids, duplicates, errors: errors.slice(0, 20) });
 });

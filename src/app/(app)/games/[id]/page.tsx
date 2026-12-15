@@ -36,7 +36,13 @@ export default function GameReportPage({ params }: PageProps<"/games/[id]">) {
 
   const load = useCallback(() => {
     api<{ game: Game }>(`/api/games/${id}`)
-      .then((r) => setGame(r.game))
+      .then((r) => {
+        // La primera vez se muestra la posición final.
+        setGame((prev) => {
+          if (!prev) setPly(r.game.moves.length - 1);
+          return r.game;
+        });
+      })
       .catch((e) => setErr(e.message));
   }, [id]);
   useEffect(load, [load]);

@@ -14,23 +14,34 @@ para poder retomar el trabajo en cualquier momento (también con otra herramient
   - `engine/engine.ts` — cliente UCI con cola (navegador o Node).
   - `analysis/game-analysis.ts` — informe completo de partida a partir de Stockfish.
   - `coach/explain.ts` — explicaciones pedagógicas deterministas (sin IA).
-- **Persistencia** (pendiente): SQLite (`node:sqlite`) en el servidor, acceso con contraseña única.
-- **IA** (pendiente): Claude solo reformula datos del motor; un validador rechaza cualquier jugada no presente en los datos.
+- **Persistencia**: SQLite (`node:sqlite`, `src/lib/server/db.ts`), migraciones por `user_version`, copia diaria (`VACUUM INTO`, 14 copias).
+  Acceso con contraseña única (`src/lib/server/auth.ts`, scrypt + sesiones opacas) y `src/proxy.ts`.
+- **API** (`src/app/api/**`): partidas, análisis (validado contra las jugadas), ejercicios/sesiones, lecciones, perfil, exportar/restaurar, ajustes, IA.
+- **IA** (`src/lib/server/ai.ts`): Claude solo reformula datos de Stockfish (reanálisis en servidor); `coach/validate.ts` rechaza jugadas/evaluaciones no respaldadas; sin clave hay explicación determinista.
+- **Entrenamiento** (`src/lib/training`): SM-2, plan adaptativo, perfil/diagnóstico, estimación de rendimiento, ejercicios desde el análisis, importación de puzzles Lichess, currículo (`curriculum/`).
+- **Páginas** (`src/app/(app)`): Inicio, Jugar, Entrenar, Academia (+ lección), Partidas (+ informe), Progreso, Ajustes; `src/app/login`.
 
 ## Fases
 - [x] Diseño de arquitectura
 - [x] Núcleo de reglas, rasgos, motivos, precisión, análisis (con pruebas en `tests/`)
-- [ ] Fase 1–2: interfaz, tablero propio (arrastrar, flechas, promoción), tema claro/oscuro
-- [ ] Fase 3: partidas contra Stockfish por Elo, informe posterior
-- [ ] Fase 4: entrenador en partida (modo aprendizaje con pistas por niveles / modo competitivo sin ayuda)
-- [ ] Fase 5: SQLite, login, perfil dinámico del jugador
-- [ ] Fase 6: academia de 7 niveles con evaluación de dominio, ejercicios desde tus errores, repetición espaciada
-- [ ] Fase 7: dashboard, gráficos, rating estimado (solo con datos suficientes, marcado como estimación)
-- [ ] Fase 8: pruebas integrales, seguridad, copias de seguridad, exportación PGN/JSON
+- [x] Fase 1–2: interfaz, tablero propio (arrastrar, flechas, promoción), tema claro/oscuro, temas de tablero
+- [x] Fase 3: partidas contra Stockfish por Elo, informe posterior
+- [x] Fase 4: entrenador en partida (aprendizaje con pistas por niveles / competitivo sin ayuda)
+- [x] Fase 5: SQLite, login, perfil dinámico del jugador
+- [x] Fase 6: academia de 7 niveles con dominio, ejercicios desde tus errores, repetición espaciada
+- [x] Fase 7: dashboard, gráficos, rendimiento estimado (solo con datos suficientes)
+- [x] Fase 8: pruebas, cabeceras de seguridad, copias de seguridad, exportación PGN/JSON, restauración
+
+## Ideas siguientes (no hechas)
+- Más lecciones y más pruebas por lección (contenido en `src/lib/training/curriculum/levels-*.ts`; cada jugada se verifica en `tests/curriculum.test.ts`).
+- Árbol de repertorio personal y entrenamiento de aperturas por repetición.
+- Análisis por lotes de partidas importadas en segundo plano.
+- Pruebas de extremo a extremo con Playwright en el repositorio.
 
 ## Cómo ejecutar
 ```
 npm install
-npm run dev
-npm test
+npm run dev        # desarrollo
+npm run build && npm start   # producción
+npm test           # pruebas (reglas, análisis con Stockfish, persistencia, currículo, entrenamiento)
 ```

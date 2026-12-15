@@ -32,6 +32,15 @@ export type GameInput = {
 
 const RESULTS = new Set(["1-0", "0-1", "1/2-1/2", "*"]);
 
+/** ¿Ya existe una partida importada idéntica (mismas jugadas, rival y fecha)? Evita duplicados al reimportar. */
+export function findImportedDuplicate(moves: string[], opponent: string, createdAt: number | undefined): number | null {
+  const r = db()
+    .prepare("SELECT id, created_at FROM games WHERE mode = 'imported' AND moves_json = ? AND opponent = ?")
+    .all(JSON.stringify(moves), String(opponent).slice(0, 80)) as Row[];
+  const hit = r.find((x) => createdAt === undefined || Number(x.created_at) === createdAt) ?? (createdAt === undefined ? r[0] : undefined);
+  return hit ? Number(hit.id) : null;
+}
+
 export function createGame(g: GameInput): number {
   if (!RESULTS.has(g.result)) throw new Error("Resultado no válido");
   if (!Array.isArray(g.moves) || g.moves.some((m) => typeof m !== "string")) throw new Error("Jugadas no válidas");
@@ -469,7 +478,7 @@ export function profileData() {
   const activity = db().prepare("SELECT day, seconds FROM activity ORDER BY day DESC LIMIT 90").all() as Row[];
   const weekStart = Date.now() - 7 * 86400_000;
   const weekGames = games.filter((g) => g.created_at >= weekStart).length;
-  const weekExercises = Number((db().prepare("SELECT COUNT(*) AS n FROM attempts WHERE at >= ?").get(weekStart) as Row).n);
+  const weekExercises = Number((db().prepare("SELECT COUNT(*) AS n FROM attempts WHERE exercise_id IS NOT NULL AND at >= ?").get(weekStart) as Row).n);
   const weekDay = new Date(weekStart).toISOString().slice(0, 10);
   const weekMinutes = Math.round(
     Number((db().prepare("SELECT COALESCE(SUM(seconds),0) AS s FROM activity WHERE day > ?").get(weekDay) as Row).s) / 60,
