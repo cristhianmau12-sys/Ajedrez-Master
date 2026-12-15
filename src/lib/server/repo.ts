@@ -527,3 +527,22 @@ export function importAll(data: Record<string, unknown>) {
     }
   });
 }
+
+// ─────────────────────────────── Sesiones de entrenamiento ───────────────────────────────
+
+export function saveTrainingSession(plan: unknown, results: unknown, startedAt: number) {
+  const r = db()
+    .prepare("INSERT INTO training_sessions(started_at, ended_at, plan_json, results_json) VALUES(?,?,?,?)")
+    .run(startedAt, Date.now(), JSON.stringify(plan), JSON.stringify(results));
+  return Number(r.lastInsertRowid);
+}
+
+export function recentTrainingSessions(limit = 10) {
+  return (db().prepare("SELECT * FROM training_sessions ORDER BY started_at DESC LIMIT ?").all(limit) as Row[]).map((r) => ({
+    id: Number(r.id),
+    startedAt: Number(r.started_at),
+    endedAt: r.ended_at ? Number(r.ended_at) : null,
+    plan: JSON.parse(String(r.plan_json)),
+    results: r.results_json ? JSON.parse(String(r.results_json)) : null,
+  }));
+}

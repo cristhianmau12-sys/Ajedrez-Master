@@ -8,6 +8,11 @@ export const GET = authed(async (req: Request) => {
   const url = new URL(req.url);
   const size = Math.max(3, Math.min(30, Number(url.searchParams.get("size") ?? 10)));
   const category = url.searchParams.get("category");
+  const ref = url.searchParams.get("ref");
+  if (ref) {
+    const ex = listExercises().filter((e) => e.source_ref === ref);
+    return json({ plan: { exerciseIds: ex.map((e) => e.id), goals: [], reason: "Posición de tu partida.", targetDepth: 2 }, exercises: ex, recentRate: null });
+  }
   const p = profileData();
   const recent = getDb().prepare("SELECT success FROM attempts WHERE exercise_id IS NOT NULL ORDER BY at DESC LIMIT 20").all() as { success: number }[];
   const rate = recent.length >= 5 ? recent.reduce((a, r) => a + r.success, 0) / recent.length : null;
