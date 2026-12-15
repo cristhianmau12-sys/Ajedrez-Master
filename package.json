@@ -12,6 +12,7 @@
     "build:openings": "node scripts/build-openings.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "chess.js": "^1.4.0",
     "next": "16.5.2",
     "react": "19.3.1",
