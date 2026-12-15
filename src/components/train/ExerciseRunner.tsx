@@ -4,8 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Board, uciArrow, type Arrow, type Mark } from "@/components/board/Board";
 import { San } from "@/components/game/San";
 import { Button, Pill, Spinner, cx } from "@/components/ui";
-import { getEngine } from "@/lib/engine/browser";
-import { scoreToCp, winPercent } from "@/lib/chess/accuracy";
+import { engineAccepts } from "@/lib/client/engine-verify";
 import { MOTIF_ES } from "@/lib/chess/motifs";
 import { CATEGORY_ES, type MistakeCategory } from "@/lib/analysis/game-analysis";
 import { positionFacts } from "@/lib/chess/features";
@@ -58,23 +57,6 @@ export function ExerciseRunner({ ex, depth, onDone }: { ex: ExerciseRow; depth: 
   const finish = (success: boolean, msg: string) => {
     setStatus(success ? "correct" : "wrong");
     setMessage(msg);
-  };
-
-  /** ¿Es la jugada del alumno tan buena como la de la solución? (verificación con Stockfish) */
-  const engineAccepts = async (pos: string, uci: string, ref: string | null): Promise<boolean> => {
-    const eng = getEngine("analysis");
-    eng.cancelAll();
-    const [mine, best] = await Promise.all([
-      eng.analyse(pos, { depth: 14, searchmoves: [uci] }),
-      ref ? eng.analyse(pos, { depth: 14, searchmoves: [ref] }) : eng.analyse(pos, { depth: 14 }),
-    ]);
-    const a = mine.lines[0];
-    const b = best.lines[0];
-    if (!a || !b) return false;
-    if (b.mate !== undefined && b.mate > 0) return a.mate !== undefined && a.mate > 0 && a.mate <= b.mate + 1;
-    const wa = winPercent(scoreToCp(a));
-    const wb = winPercent(scoreToCp(b));
-    return wb - wa <= 4;
   };
 
   const onMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {

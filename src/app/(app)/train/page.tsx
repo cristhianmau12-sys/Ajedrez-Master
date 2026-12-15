@@ -107,12 +107,14 @@ export default function TrainPage() {
 
       {finished && session && <SessionSummary session={session} results={results} onAgain={() => setSession(null)} />}
 
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Stat label="Ejercicios" value={c ? c.total : "—"} />
-        <Stat label="Repasos pendientes" value={c ? c.due : "—"} tone={c && c.due > 0 ? "accent" : undefined} />
-        <Stat label="Sin intentar" value={c ? c.fresh : "—"} />
-        <Stat label="De tus partidas" value={c ? (c.bySource.mistake ?? 0) + (c.bySource.missed ?? 0) : "—"} />
-      </div>
+      <Card>
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Stat label="Ejercicios" value={c ? c.total : "—"} />
+          <Stat label="Repasos pendientes" value={c ? c.due : "—"} tone={c && c.due > 0 ? "accent" : undefined} />
+          <Stat label="Sin intentar" value={c ? c.fresh : "—"} />
+          <Stat label="De tus partidas" value={c ? (c.bySource.mistake ?? 0) + (c.bySource.missed ?? 0) : "—"} />
+        </div>
+      </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
         <Card title="Nueva sesión">

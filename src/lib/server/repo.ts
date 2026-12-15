@@ -1,5 +1,5 @@
 import "server-only";
-import { getDb, tx } from "./db";
+import { getDb, getSetting, setSetting, tx } from "./db";
 import type { GameAnalysis, MistakeCategory } from "../analysis/game-analysis";
 import { exercisesFromAnalysis } from "../training/exercises";
 import { newSrs, qualityFrom, review } from "../training/srs";
@@ -326,7 +326,8 @@ export function lessonStates(): LessonState[] {
 export function recordLessonResult(lessonId: string, score: number, isReview: boolean) {
   const lesson = LESSONS.find((l) => l.id === lessonId);
   if (!lesson) throw new Error("Lección no encontrada");
-  const state = lessonStates().find((s) => s.id === lessonId)!;
+  const before = lessonStates();
+  const state = before.find((s) => s.id === lessonId)!;
   if (state.status === "locked") throw new Error("Lección bloqueada: domina primero el nivel anterior");
   const s = Math.max(0, Math.min(1, score));
   const passed = s >= MASTERY_THRESHOLD;
@@ -352,7 +353,9 @@ export function recordLessonResult(lessonId: string, score: number, isReview: bo
   db()
     .prepare("INSERT INTO attempts(lesson_id, at, success, category) VALUES(?,?,?,?)")
     .run(lessonId, now, passed ? 1 : 0, lesson.category);
-  return { passed, status, nextReview: status === "mastered" ? next.due : null };
+  const levelDone = (st: LessonState[]) => st.filter((x) => x.level === lesson.level).every((x) => x.status === "mastered");
+  const unlockedLevel = !levelDone(before) && levelDone(lessonStates()) && lesson.level < LEVELS.length ? lesson.level + 1 : null;
+  return { passed, status, nextReview: status === "mastered" ? next.due : null, unlockedLevel };
 }
 
 // ─────────────────────────────── Actividad ───────────────────────────────
@@ -364,6 +367,27 @@ export function addActivity(seconds: number) {
   db()
     .prepare("INSERT INTO activity(day, seconds) VALUES(?, ?) ON CONFLICT(day) DO UPDATE SET seconds = seconds + excluded.seconds")
     .run(day, Math.min(s, 3600));
+}
+
+// ─────────────────────────────── Objetivos semanales ───────────────────────────────
+
+export type WeeklyGoals = { games: number; exercises: number; minutes: number };
+const DEFAULT_GOALS: WeeklyGoals = { games: 3, exercises: 30, minutes: 120 };
+
+export function weeklyGoals(): WeeklyGoals {
+  return { ...DEFAULT_GOALS, ...(getSetting<Partial<WeeklyGoals>>("weekly_goals") ?? {}) };
+}
+
+export function setWeeklyGoals(g: Partial<WeeklyGoals>) {
+  const clamp = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+  const cur = weeklyGoals();
+  const next: WeeklyGoals = {
+    games: g.games !== undefined ? clamp(g.games, 100) : cur.games,
+    exercises: g.exercises !== undefined ? clamp(g.exercises, 1000) : cur.exercises,
+    minutes: g.minutes !== undefined ? clamp(g.minutes, 5000) : cur.minutes,
+  };
+  setSetting("weekly_goals", next);
+  return next;
 }
 
 // ─────────────────────────────── Perfil y estadísticas ───────────────────────────────
@@ -446,6 +470,10 @@ export function profileData() {
   const weekStart = Date.now() - 7 * 86400_000;
   const weekGames = games.filter((g) => g.created_at >= weekStart).length;
   const weekExercises = Number((db().prepare("SELECT COUNT(*) AS n FROM attempts WHERE at >= ?").get(weekStart) as Row).n);
+  const weekDay = new Date(weekStart).toISOString().slice(0, 10);
+  const weekMinutes = Math.round(
+    Number((db().prepare("SELECT COALESCE(SUM(seconds),0) AS s FROM activity WHERE day > ?").get(weekDay) as Row).s) / 60,
+  );
 
   const accuracyHistory = games
     .filter((g) => g.accuracy !== null)
@@ -476,6 +504,10 @@ export function profileData() {
     games: { total: games.length, finished: finished.length, wins, draws, losses, analyzed: analyzed.length },
     profile,
     rating,
+    phases: { opening: avg(phaseVals.opening), middlegame: avg(phaseVals.middlegame), endgame: avg(phaseVals.endgame) },
+    mistakesByCategory,
+    blundersByCategory,
+    missedTactics,
     exercises: {
       attempts: Number(totals.n ?? 0),
       solved: Number(totals.s ?? 0),
@@ -492,7 +524,7 @@ export function profileData() {
       total: lessons.length,
       nextLesson: nextLesson ? { id: nextLesson.id, title: LESSONS.find((l) => l.id === nextLesson.id)!.title, level: nextLesson.level } : null,
     },
-    week: { games: weekGames, exercises: weekExercises, dueReviews },
+    week: { games: weekGames, exercises: weekExercises, minutes: weekMinutes, dueReviews, goals: weeklyGoals() },
   };
 }
 
