@@ -1,11 +1,23 @@
 /** Transporte UCI para Node (pruebas y scripts): ejecuta Stockfish WASM en un proceso hijo. */
 import { spawn } from "node:child_process";
-import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { UciTransport } from "./engine";
 
+/**
+ * Ruta del motor. Se busca desde la carpeta del proyecto (no con require/__dirname), porque el
+ * empaquetado de Next.js en producción cambia esas rutas.
+ */
+function findEnginePath(): string {
+  const file = "stockfish-19-lite-single.js";
+  const candidates = [join(process.cwd(), "node_modules", "stockfish", "bin", file), join(process.cwd(), "public", "engine", file)];
+  const found = candidates.find((p) => existsSync(p));
+  if (!found) throw new Error(`No se encontró Stockfish (${file}). Ejecuta "npm install" en la carpeta del proyecto.`);
+  return found;
+}
+
 export function nodeTransport(): UciTransport {
-  const require = createRequire(import.meta.url);
-  const enginePath: string = require("stockfish").findEngine("lite-single");
+  const enginePath = findEnginePath();
   const child = spawn(process.execPath, [enginePath], { stdio: ["pipe", "pipe", "ignore"] });
   const listeners: ((l: string) => void)[] = [];
   let buf = "";

@@ -11,7 +11,7 @@ import { getEngine } from "@/lib/engine/browser";
 import type { AnalysisResult } from "@/lib/engine/uci";
 import { formatScore } from "@/lib/engine/uci";
 import { positionFacts } from "@/lib/chess/features";
-import { describePosition, guidingQuestion, pieceHint, reactToMove, planIdeas } from "@/lib/coach/explain";
+import { describePosition, explainMove, guidingQuestion, pieceHint, reactToMove, planIdeas } from "@/lib/coach/explain";
 import { detectMotifs } from "@/lib/chess/motifs";
 import { buildPgn } from "@/lib/chess/pgn";
 import { openingAt } from "@/lib/chess/openings";
@@ -86,6 +86,36 @@ export function PlayClient({ level }: { level: number }) {
   const [question, setQuestion] = useState("");
   const [coachAnswer, setCoachAnswer] = useState<{ text: string; source: string; note?: string } | null>(null);
   const [asking, setAsking] = useState(false);
+  // Explicación de la jugada recién hecha (IA verificada con el motor, o del motor si no hay IA).
+  const [moveExplain, setMoveExplain] = useState<{ ply: number; state: "loading" | { text: string; source: string; note?: string } } | null>(null);
+  const [aiConfigured, setAiConfigured] = useState(false);
+  const [aiAuto, setAiAuto] = useState(true);
+  useEffect(() => {
+    setAiAuto(localStorage.getItem("cm-ai-auto") !== "0");
+    api<{ ai: { configured: boolean } }>("/api/settings")
+      .then((r) => setAiConfigured(r.ai.configured))
+      .catch(() => {});
+  }, []);
+  const toggleAiAuto = () => {
+    const v = !aiAuto;
+    setAiAuto(v);
+    localStorage.setItem("cm-ai-auto", v ? "1" : "0");
+  };
+  const explainPlayed = useCallback(
+    async (m: AnalyzedMove) => {
+      setMoveExplain({ ply: m.ply, state: "loading" });
+      try {
+        const r = await api<{ text: string; source: string; note?: string }>("/api/coach/explain", {
+          method: "POST",
+          json: { fen: m.fenBefore, playedUci: m.uci, me: m.color, level },
+        });
+        setMoveExplain((cur) => (cur && cur.ply === m.ply ? { ply: m.ply, state: r } : cur));
+      } catch (e) {
+        setMoveExplain((cur) => (cur && cur.ply === m.ply ? { ply: m.ply, state: { text: e instanceof Error ? e.message : "Error", source: "engine" } } : cur));
+      }
+    },
+    [level],
+  );
 
   const analysisCache = useRef(new Map<string, AnalysisResult>());
   const strength = STRENGTHS.find((s) => s.id === setup.strengthId)!;
@@ -268,8 +298,14 @@ export function PlayClient({ level }: { level: number }) {
     const r = reactToMove(am, level);
     setFeedback({ move: am, ...r });
     setRevealRefutation(false);
+    setMoveExplain(null);
+    // Si no fue la mejor jugada y la IA está activa, el entrenador explica automáticamente por qué otra era mejor.
+    const notBest = am.best && am.best.uci !== am.uci;
+    if (notBest && aiConfigured && aiAuto && (am.classification === "inaccuracy" || am.classification === "mistake" || am.classification === "blunder")) {
+      void explainPlayed(am);
+    }
     if ((am.classification === "mistake" || am.classification === "blunder") && !c.isGameOver()) setPaused(true);
-  }, [analysis, fen, setup.mode, level]);
+  }, [analysis, fen, setup.mode, level, aiConfigured, aiAuto, explainPlayed]);
 
   const onUserMove = useCallback(
     ({ from, to, promotion }: { from: string; to: string; promotion?: string }) => {
@@ -284,6 +320,7 @@ export function PlayClient({ level }: { level: number }) {
       if (setup.mode === "learning") {
         pendingEval.current = { fenBefore: fen, uci: from + to + (m.promotion ?? ""), ply: moves.length };
         setFeedback(null);
+        setMoveExplain(null);
         setCoachAnswer(null);
       }
       setHintLevel(0);
@@ -395,6 +432,10 @@ export function PlayClient({ level }: { level: number }) {
         /* ignorar */
       }
     }
+  }
+  if (setup.mode === "learning" && feedback && view === feedback.move.ply - 1) {
+    if (feedback.move.best && feedback.move.best.uci !== feedback.move.uci) arrows.push(uciArrow(feedback.move.best.uci, "good"));
+    arrows.push(uciArrow(feedback.move.uci, feedback.move.best?.uci === feedback.move.uci ? "good" : "bad"));
   }
   const lastMove = useMemo(() => {
     const idx = atLatest ? moves.length - 1 : (view as number);
@@ -549,6 +590,15 @@ export function PlayClient({ level }: { level: number }) {
               <div className={cx("mb-4 rounded-xl border p-3.5 animate-in", feedback.tone === "good" ? "border-good/30 bg-good/5" : feedback.tone === "warn" ? "border-warn/30 bg-warn/5" : "border-bad/30 bg-bad/5")}>
                 <div className="text-[14px] leading-relaxed">{feedback.text}</div>
                 {feedback.ask && !revealRefutation && <div className="mt-2 text-[13px] text-dim">{feedback.ask}</div>}
+                <BetterMove
+                  move={feedback.move}
+                  level={level}
+                  explain={moveExplain && moveExplain.ply === feedback.move.ply ? moveExplain.state : null}
+                  aiConfigured={aiConfigured}
+                  viewing={view === feedback.move.ply - 1}
+                  onView={() => setView(view === feedback.move.ply - 1 ? null : feedback.move.ply - 1)}
+                  onExplain={() => explainPlayed(feedback.move)}
+                />
                 {revealRefutation && feedback.move.refutation && (
                   <div className="mt-2 text-[13px]">
                     Respuesta del rival: <San san={feedback.move.refutation.san[0]} />
@@ -583,6 +633,11 @@ export function PlayClient({ level }: { level: number }) {
                   </Button>
                   <Button size="sm" variant={showThreats ? "primary" : "subtle"} onClick={() => setShowThreats((s) => !s)}>Amenazas</Button>
                   <Button size="sm" variant="ghost" onClick={takeback} disabled={moves.length === 0}>Deshacer</Button>
+                  {aiConfigured && (
+                    <Button size="sm" variant={aiAuto ? "primary" : "subtle"} onClick={toggleAiAuto} title="Cuando no juegas la mejor jugada, la IA explica automáticamente por qué otra era mejor">
+                      {aiAuto ? "IA automática: sí" : "IA automática: no"}
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
@@ -646,6 +701,57 @@ export function PlayClient({ level }: { level: number }) {
             <Button variant="danger" onClick={resign} disabled={moves.length < 1}>Abandonar</Button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Mejor alternativa a la jugada del alumno: cuál era, por qué y la variante, más la explicación del entrenador. */
+function BetterMove({
+  move,
+  level,
+  explain,
+  aiConfigured,
+  viewing,
+  onView,
+  onExplain,
+}: {
+  move: AnalyzedMove;
+  level: number;
+  explain: "loading" | { text: string; source: string; note?: string } | null;
+  aiConfigured: boolean;
+  viewing: boolean;
+  onView: () => void;
+  onExplain: () => void;
+}) {
+  if (!move.best || move.best.uci === move.uci) return null;
+  const e = explainMove(move, level);
+  const alts = move.alternatives.filter((a) => a.uci !== move.uci && move.best && move.best.win - a.win <= 5).slice(0, 2);
+  return (
+    <div className="mt-3 space-y-2 border-t border-line pt-3 text-[13.5px] leading-relaxed">
+      <div>
+        <span className="font-medium text-good">Mejor era </span>
+        <San san={move.best.san} className="text-good" />
+        {alts.length > 0 && (
+          <span className="text-dim">
+            {" "}(también {alts.map((a, i) => <span key={a.uci}>{i ? ", " : ""}<San san={a.san} /></span>)})
+          </span>
+        )}
+      </div>
+      {e.why && <p className="text-dim">{e.why}</p>}
+      {e.line && <p className="font-mono text-[12px] text-dim">Variante: {e.line}</p>}
+      {explain === "loading" && (
+        <p className="flex items-center gap-2 text-dim"><Spinner className="h-3 w-3" /> El entrenador está preparando la explicación…</p>
+      )}
+      {explain && explain !== "loading" && (
+        <div className="rounded-lg bg-surface-2 p-3">
+          <CoachText text={explain.text} />
+          <div className="mt-1 text-[11px] text-faint">{explain.source === "ai" ? "Explicación de IA verificada con Stockfish" : explain.note ?? "Basado en el análisis de Stockfish"}</div>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={onView}>{viewing ? "Volver a la partida" : "Ver en el tablero"}</Button>
+        {!explain && <Button size="sm" variant="ghost" onClick={onExplain}>{aiConfigured ? "¿Por qué era mejor? (IA)" : "¿Por qué era mejor?"}</Button>}
       </div>
     </div>
   );
