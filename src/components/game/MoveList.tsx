@@ -28,8 +28,14 @@ export function MoveList({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = ref.current?.querySelector(`[data-i="${current}"]`);
-    el?.scrollIntoView({ block: "nearest" });
+    // Solo se desplaza la lista de jugadas, nunca la página (scrollIntoView movía toda la ventana).
+    const box = ref.current;
+    const el = box?.querySelector<HTMLElement>(`[data-i="${current}"]`);
+    if (!box || !el) return;
+    const b = box.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop -= b.top - r.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
   }, [current]);
   const rows: { n: number; w?: number; b?: number }[] = [];
   const offset = startsWithBlack ? 1 : 0;
